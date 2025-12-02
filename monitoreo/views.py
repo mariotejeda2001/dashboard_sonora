@@ -12,28 +12,22 @@ def dashboard(request):
 
 
 def get_datos(request):
-    """
-    API que devuelve los datos actuales en formato JSON.
-    El frontend llamará a esta función cada 3 segundos via AJAX.
-    """
-    # Recuperamos la lista de municipios que hemos descubierto
-    # (Esta lista se crea dinámicamente en el mqtt_client.py)
     municipios = cache.get('lista_municipios', [])
+    # ### NUEVO: Recuperar alertas ###
+    alertas = cache.get('alertas_recientes', [])
 
-    response_data = {}
+    response_data = {
+        'alertas': alertas,  # Agregamos esto al paquete JSON
+        'datos': {}  # Metemos los municipios aquí dentro para ordenar
+    }
 
     for municipio in municipios:
-        # Buscamos las variables comunes en el caché para cada municipio
-        # Las claves deben coincidir con cómo las guardamos en mqtt_client.py
-        # f"dato_{municipio}_{variable}"
         temp = cache.get(f"dato_{municipio}_temperatura", "--")
         humedad = cache.get(f"dato_{municipio}_humedad", "--")
 
-        # Construimos el objeto para este municipio
-        response_data[municipio] = {
+        response_data['datos'][municipio] = {
             'temperatura': temp,
             'humedad': humedad
         }
 
-    # Retornamos JSON (Equivalente a return Ok(data);)
     return JsonResponse(response_data)

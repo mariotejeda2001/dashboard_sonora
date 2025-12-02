@@ -28,15 +28,37 @@ function initCharts() {
 
 async function actualizarDatos() {
     try {
-        // En C# usarías HttpClient, aquí usamos fetch
         const response = await fetch('/api/datos/');
-        const data = await response.json();
+        const paquete = await response.json(); // Ahora recibimos un paquete completo
 
-        // 1. Actualizar Tarjetas HTML
+        const data = paquete.datos;     // Los datos de sensores
+        const alertas = paquete.alertas; // Las alertas nuevas
+
+        // --- 1. PROCESAR ALERTAS ---
+        const alertasWrapper = document.getElementById('alertas-wrapper');
+        const listaAlertas = document.getElementById('lista-alertas');
+
+        // Si hay alertas, mostramos el cuadro rojo
+        if (alertas && alertas.length > 0) {
+            alertasWrapper.style.display = 'block';
+            listaAlertas.innerHTML = ''; // Limpiamos lista anterior
+
+            alertas.forEach(alerta => {
+                listaAlertas.innerHTML += `
+                    <li>
+                        <strong>${alerta.hora} - ${alerta.municipio.toUpperCase()}:</strong>
+                        ${alerta.mensaje}
+                    </li>`;
+            });
+        } else {
+            alertasWrapper.style.display = 'none'; // Ocultar si no hay nada
+        }
+
+        // --- 2. PROCESAR TARJETAS DE SENSORES ---
         const container = document.getElementById('tarjetas-container');
-        container.innerHTML = ''; // Limpiar anterior
+        container.innerHTML = '';
 
-        // Iterar sobre los municipios recibidos (Object.keys es como data.Keys en C#)
+        // Usamos 'data' porque ahora los municipios están ahí dentro
         const municipios = Object.keys(data);
 
         if (municipios.length === 0) {
@@ -47,7 +69,6 @@ async function actualizarDatos() {
 
         document.getElementById('status-connection').innerText = "Estado: Recibiendo datos 🟢";
 
-        // Arrays para las gráficas
         let labels = [];
         let temps = [];
         let hums = [];
@@ -57,13 +78,11 @@ async function actualizarDatos() {
             const temp = info.temperatura;
             const hum = info.humedad;
 
-            // Guardar datos para gráficas
             labels.push(muni.toUpperCase());
-            // Convertimos a numero, si es "--" se vuelve 0
             temps.push(temp !== "--" ? parseFloat(temp) : 0);
             hums.push(hum !== "--" ? parseFloat(hum) : 0);
 
-            // Crear tarjeta HTML (Bootstrap Card)
+            // Generar Tarjeta
             const html = `
                 <div class="col-md-4 mb-3">
                     <div class="card card-dato shadow-sm border-start border-4 border-primary">
@@ -86,7 +105,7 @@ async function actualizarDatos() {
             container.innerHTML += html;
         });
 
-        // 2. Actualizar Gráficas
+        // Actualizar gráficas
         actualizarGrafica(chartTemperatura, labels, temps);
         actualizarGrafica(chartHumedad, labels, hums);
 

@@ -23,11 +23,9 @@ def on_message(client, userdata, msg):
     try:
         payload = msg.payload.decode()
     except:
-        # Si llega algo raro que no sea texto, lo ignoramos
         return
 
-    # Imprimir en consola
-    print(f"📥 Recibido: {topic} -> {payload}")
+    # print(f"📥 Recibido: {topic} -> {payload}") # Descomentar para debug
 
     try:
         parts = topic.split('/')
@@ -35,33 +33,52 @@ def on_message(client, userdata, msg):
             municipio = parts[1]
             variable = parts[2]
 
-            # 1. GUARDAR EN CACHÉ (Para que se vea en vivo en la web)
-            # Guardamos todo tal cual llega (sea texto o número)
+            # ### NUEVO: DETECTAR ALERTAS (Texto) ###
+            if variable == 'alerta':
+                # Creamos un objeto de alerta con hora
+                import datetime
+                hora = datetime.datetime.now().strftime("%H:%M:%S")
+                nueva_alerta = {
+                    "municipio": municipio,
+                    "mensaje": payload,
+                    "hora": hora
+                }
+
+                # Recuperamos la lista actual de alertas del caché
+                alertas = cache.get('alertas_recientes', [])
+
+                # Agregamos la nueva al principio
+                alertas.insert(0, nueva_alerta)
+
+                # Solo guardamos las últimas 5 para no llenar la pantalla
+                alertas = alertas[:5]
+
+                # Guardamos de nuevo en caché
+                cache.set('alertas_recientes', alertas, timeout=None)
+                print(f"⚠️ ALERTA GUARDADA: {payload}")
+                return  # Terminamos aquí, no intentamos guardar en BD numérica
+
+            # --- AQUI SIGUE LA LÓGICA NORMAL DE NÚMEROS ---
+
+            # 1. Guardar dato actual en Caché
             cache_key = f"dato_{municipio}_{variable}"
             cache.set(cache_key, payload, timeout=None)
 
-            # Actualizamos lista de municipios
+            # Actualizar lista de municipios
             lista = cache.get('lista_municipios', [])
             if municipio not in lista:
                 lista.append(municipio)
                 cache.set('lista_municipios', lista)
 
-            # 2. GUARDAR EN BASE DE DATOS (Solo si es número)
-            # Intentamos convertir a float. Si falla (ej: es una alerta de texto),
-            # salta al 'except ValueError' y no lo guarda en la BD.
+            # 2. Guardar en BD (Solo si es número)
             valor_float = float(payload)
-
-            # Si llegamos aquí, es un número válido. ¡Guardamos!
             DatoClimatico.objects.create(
                 municipio=municipio,
                 variable=variable,
                 valor=valor_float
             )
-            # print("   💾 Guardado en BD")
 
     except ValueError:
-        # Esto pasa si llega texto (ej: "ALERTA", JSON, etc.)
-        # No lo guardamos en BD porque el campo 'valor' espera un número.
         pass
     except Exception as e:
         print(f"Error procesando: {e}")
